@@ -1,8 +1,8 @@
 # TruckFood — Project State
 
-**Version:** 4.0.0  
+**Version:** 4.1.0  
 **Status:** Active — Discovery / Foundation  
-**Last Update:** 2026-11-27  
+**Last Update:** 2026-11-29  
 **Repository:** `AndreVazao/TruckFood`  
 **Default Branch:** `main`
 
@@ -78,7 +78,8 @@ The discovery baseline now includes:
 - `docs/specifications/provider-contract-v1.schema.json`
 - `docs/specifications/examples/provider-capability.fixture.json`
 - `docs/specifications/examples/provider-result.fixture.json`
-- `docs/specifications/PROVIDER_RUNTIME_V1.md`
+- `docs/specifications/PROVIDER_RUNTIME_V1.md
+- `docs/specifications/PROVIDER_QUOTA_RECONCILIATION_V1.md``
 - `src/truckfood_providers/__init__.py`
 - `src/truckfood_providers/registry.py`
 - `tests/test_provider_registry.py`
@@ -543,3 +544,10 @@ PR #14 was merged into the PR #13 base branch on 2026-11-27 (merge commit `6f4cd
 Branch `feat/provider-execution-coordinator-v1` introduces an in-process `ProviderExecutionCoordinator` that composes the existing trusted adapter dispatcher, retry executor, circuit breaker and optional process-local quota manager. The initial implementation validates selection/request shape, requires a stable reservation ID when quota is configured, fails closed on quota admission errors, executes each retry attempt through circuit-breaker admission, and settles reserved units conservatively whenever provider invocation may have occurred. If no adapter invocation occurred, the reservation is explicitly released. The normalized result includes safe coordinator attempt/invocation/quota metadata.
 
 Synthetic tests cover quota reservation/settlement, missing reservation IDs, malformed selections, missing quota policies and quota release when no trusted adapter is actually entered. A follow-up correctness fix moves the invocation marker into the dispatcher: it is now set only after entering the registered adapter, including adapter exceptions, while selection/registration/operation rejection and circuit-open rejection remain non-invocations. The coordinator consumes this explicit dispatcher metadata instead of assuming that entering the dispatcher means provider work began. The implementation is an initial integration slice, not production readiness: quota and breaker state are process-local; synchronous adapter calls cannot be forcibly cancelled; uncertain outcomes are conservatively charged at the reserved amount rather than reconciled to actual provider usage; no failover or real provider is included. GitHub Actions validation is required; no local tests are claimed. PR #15 was merged into the PR #13 base on 2026-11-27 (merge SHA `75d410dbf7787e6e75945c69ed3502dff5489530`).
+
+
+### 5.41 Provider quota reconciliation contract v1 — proposal (PR #17)
+
+`docs/specifications/PROVIDER_QUOTA_RECONCILIATION_V1.md` defines a provider-neutral reconciliation lifecycle and evidence rules for reservations. It distinguishes reserved, invocation-confirmed, uncertain, expired-unresolved, settled, settled-overrun, released-confirmed-no-usage and reconciliation-required states; specifies idempotent terminal transitions, conflict handling, secret-free evidence, concurrency fencing, crash recovery and a 20-case verification matrix.
+
+The contract emphasizes that TTL expiry, adapter errors, timeouts and cancellation are not proof of zero usage. Confirmed over-reservation must be recorded as an overrun rather than clamped or discarded. Reconciliation is accounting repair only and must never re-invoke provider work. This is documentation only: no reconciler, shared backend, database selection, migrations, live provider, credentials, billing, deployment or external calls are added. CI validation is pending; no local tests are claimed. PR #16 was merged into the PR #13 base on 2026-11-29 (merge SHA `dd2a0396eac115bceb46252602b873ffcbe2280d`; CI run #41 passed on head `173d6cec23e664bc312c0ae858c3eac950f5a5ef`). The default `main` branch remains unchanged.
