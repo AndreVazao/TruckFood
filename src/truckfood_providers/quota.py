@@ -257,7 +257,7 @@ class QuotaManager:
             if isinstance(actual_units, bool) or not isinstance(actual_units, int) or actual_units < 0:
                 raise ValueError("actual_units must be a non-negative integer")
             actual = actual_units
-            terminal_state = "settled_overrun" if actual > 0 else "settled"
+            terminal_state = "settled"
         evidence = (evidence_source.strip(), evidence_reference.strip(),
                     invocation_confirmed, confirmed_no_usage, actual)
         with self._lock:
@@ -278,8 +278,9 @@ class QuotaManager:
                 raise QuotaReservationConflict("reservation accounting invariant violated")
             usage.reserved -= item.units
             usage.consumed += actual
-            usage.overrun += max(0, actual - item.units)
-            record.state = terminal_state
+            overrun = max(0, actual - item.units)
+            usage.overrun += overrun
+            record.state = "settled_overrun" if overrun else terminal_state
             record.terminal_evidence = evidence
             return self._snapshot(item.provider_id, item.operation, item.window_id, now)
 
