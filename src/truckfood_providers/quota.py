@@ -240,6 +240,8 @@ class QuotaManager:
         Terminal evidence is idempotent when repeated exactly and conflicts when
         changed. Zero usage is accepted only with confirmed no-invocation evidence.
         """
+        if not isinstance(reservation_id, str) or not reservation_id.strip():
+            raise ValueError("reservation_id must be a non-empty string")
         for value, name in ((evidence_source, "evidence_source"),
                             (evidence_reference, "evidence_reference")):
             if not isinstance(value, str) or not value.strip() or len(value) > 256:
