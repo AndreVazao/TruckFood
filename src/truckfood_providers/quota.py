@@ -73,18 +73,21 @@ class QuotaSnapshot:
     reserved_units: int
     remaining_units: int
     reset_in_seconds: float
+    overrun_units: int = 0
 
 
 @dataclass
 class _Window:
     consumed: int = 0
     reserved: int = 0
+    overrun: int = 0
 
 
 @dataclass
 class _ReservationRecord:
     reservation: QuotaReservation
     state: str = "reserved"
+    terminal_evidence: tuple[object, ...] | None = None
 
 
 class QuotaManager:
@@ -221,6 +224,65 @@ class QuotaManager:
             record.state = "released"
             return self._snapshot(item.provider_id, item.operation, item.window_id, now)
 
+    def reconcile(
+        self,
+        reservation_id: str,
+        *,
+        evidence_source: str,
+        evidence_reference: str,
+        invocation_confirmed: bool,
+        actual_units: int | None = None,
+        confirmed_no_usage: bool = False,
+    ) -> QuotaSnapshot:
+        """Resolve an outstanding reservation using explicit, secret-free evidence.
+
+        Reconciliation is accounting-only; it never invokes a provider adapter.
+        Terminal evidence is idempotent when repeated exactly and conflicts when
+        changed. Zero usage is accepted only with confirmed no-invocation evidence.
+        """
+        for value, name in ((evidence_source, "evidence_source"),
+                            (evidence_reference, "evidence_reference")):
+            if not isinstance(value, str) or not value.strip() or len(value) > 256:
+                raise ValueError(f"{name} must be a non-empty string up to 256 characters")
+        if not isinstance(invocation_confirmed, bool) or not isinstance(confirmed_no_usage, bool):
+            raise ValueError("evidence flags must be booleans")
+        if confirmed_no_usage:
+            if invocation_confirmed or actual_units not in (None, 0):
+                raise ValueError("no-usage evidence must prove no invocation and contain zero/omitted usage")
+            actual = 0
+            terminal_state = "released_confirmed_no_usage"
+        else:
+            if not invocation_confirmed or actual_units is None:
+                raise ValueError("usage settlement requires confirmed invocation and actual_units")
+            if isinstance(actual_units, bool) or not isinstance(actual_units, int) or actual_units < 0:
+                raise ValueError("actual_units must be a non-negative integer")
+            actual = actual_units
+            terminal_state = "settled_overrun" if actual > 0 else "settled"
+        evidence = (evidence_source.strip(), evidence_reference.strip(),
+                    invocation_confirmed, confirmed_no_usage, actual)
+        with self._lock:
+            now = self._now()
+            self._prune(now)
+            record = self._reservations.get(reservation_id)
+            if record is None:
+                raise QuotaReservationNotFound("reservation not found or expired")
+            item = record.reservation
+            if record.state in {"settled", "settled_overrun", "released"}:
+                if record.terminal_evidence == evidence:
+                    return self._snapshot(item.provider_id, item.operation, item.window_id, now)
+                raise QuotaReservationConflict("terminal reconciliation evidence conflicts with prior result")
+            if record.state not in {"reserved", "expired"}:
+                raise QuotaReservationConflict("reservation is not reconcilable")
+            usage = self._windows.get((item.provider_id, item.operation, item.window_id))
+            if usage is None or usage.reserved < item.units:
+                raise QuotaReservationConflict("reservation accounting invariant violated")
+            usage.reserved -= item.units
+            usage.consumed += actual
+            usage.overrun += max(0, actual - item.units)
+            record.state = terminal_state
+            record.terminal_evidence = evidence
+            return self._snapshot(item.provider_id, item.operation, item.window_id, now)
+
     def snapshot(self, provider_id: str, operation: str) -> QuotaSnapshot:
         self._validate_scope(provider_id, operation)
         policy = self._policy(provider_id, operation)
@@ -241,6 +303,7 @@ class QuotaManager:
             reserved_units=usage.reserved,
             remaining_units=max(0, policy.max_units - usage.consumed - usage.reserved),
             reset_in_seconds=max(0.0, (window_id + 1) * policy.window_seconds - now),
+            overrun_units=usage.overrun,
         )
 
     def _prune(self, now: float) -> None:
