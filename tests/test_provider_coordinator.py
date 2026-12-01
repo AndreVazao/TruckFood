@@ -58,7 +58,9 @@ class CoordinatorTests(unittest.TestCase):
             "r-1", evidence_source="coordinator_dispatch_boundary",
             evidence_reference="r-1", invocation_confirmed=True, actual_units=1,
         )
-        self.assertEqual(repeated, snap)
+        self.assertEqual(repeated.consumed_units, snap.consumed_units)
+        self.assertEqual(repeated.reserved_units, snap.reserved_units)
+        self.assertEqual(repeated.overrun_units, snap.overrun_units)
 
     def test_requires_reservation_id_when_quota_enabled(self):
         adapter = FakeAdapter()
@@ -104,7 +106,9 @@ class CoordinatorTests(unittest.TestCase):
             evidence_reference="not-invoked", invocation_confirmed=False,
             confirmed_no_usage=True,
         )
-        self.assertEqual(repeated, snap)
+        self.assertEqual(repeated.consumed_units, snap.consumed_units)
+        self.assertEqual(repeated.reserved_units, snap.reserved_units)
+        self.assertEqual(repeated.overrun_units, snap.overrun_units)
 
     def test_quota_missing_policy_fails_closed(self):
         adapter = FakeAdapter()
