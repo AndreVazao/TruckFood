@@ -103,11 +103,23 @@ class ProviderExecutionCoordinator:
         if reservation is not None:
             try:
                 if invocation_attempted:
-                    # Conservative: uncertain outcomes retain the full reserved amount.
-                    self.quota_manager.settle(reservation.reservation_id, actual_units=reservation.units)
+                    # Adapter entry is confirmed; charge the full reservation conservatively.
+                    self.quota_manager.reconcile(
+                        reservation.reservation_id,
+                        evidence_source="coordinator_dispatch_boundary",
+                        evidence_reference=reservation.reservation_id,
+                        invocation_confirmed=True,
+                        actual_units=reservation.units,
+                    )
                     quota_state = "settled_conservatively"
                 else:
-                    self.quota_manager.release(reservation.reservation_id)
+                    self.quota_manager.reconcile(
+                        reservation.reservation_id,
+                        evidence_source="coordinator_dispatch_boundary",
+                        evidence_reference=reservation.reservation_id,
+                        invocation_confirmed=False,
+                        confirmed_no_usage=True,
+                    )
                     quota_state = "released_confirmed_no_invocation"
             except Exception:
                 quota_state = "reconciliation_required"
