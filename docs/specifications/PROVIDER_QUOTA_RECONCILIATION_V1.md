@@ -1,6 +1,6 @@
 # Provider Quota Reconciliation Contract v1
 
-**Status:** Proposed contract; no reconciler implementation or shared ledger is claimed.  
+**Status:** Contract implemented for deterministic process-local reconciliation; shared/durable ledger remains unimplemented.  
 **Scope:** Safe reconciliation of reservations made by the current process-local quota manager and future durable implementations.
 
 ## 1. Purpose
@@ -20,7 +20,7 @@ The implementation-neutral states are:
 - `released_confirmed_no_usage`: evidence establishes no provider invocation/usage.
 - `reconciliation_required`: terminal transition could not be durably confirmed; caller must not silently retry a billable operation.
 
-The local v1 manager may represent some states with fewer internal labels; this contract does not claim that all states are implemented.
+The process-local manager implements evidence-based settlement/release, expiry markers, idempotent terminal evidence, conflict detection and overrun accounting. `invocation_confirmed`, `uncertain`, `expired_unresolved`, and `reconciliation_required` remain conceptual states rather than a complete durable state machine.
 
 ## 3. Evidence and transitions
 
@@ -85,4 +85,4 @@ Never store credentials, tokens, raw provider payloads, user secrets, or excepti
 
 ## 7. Implementation boundary and rollout
 
-First implementation must remain deterministic and provider-free, use injected clock/evidence interfaces, and include concurrency plus crash-state simulation tests. Do not select or provision a database in this increment. Shared durable enforcement remains blocked on a separate backend decision and threat/operations review. No live provider calls, credentials, billing, external services or deployment are authorized by this contract.
+The initial local implementation is deterministic and provider-free, uses an injected clock and explicit evidence arguments, and has tests for expiry, confirmed no-use release, actual usage, overrun, evidence validation, idempotency and concurrent repeat reconciliation. It remains process-local; crash recovery simulation and shared durability are not implemented. Do not select or provision a database in this increment. Shared durable enforcement remains blocked on a separate backend decision and threat/operations review. No live provider calls, credentials, billing, external services or deployment are authorized by this contract.
