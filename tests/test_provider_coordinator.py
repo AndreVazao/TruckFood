@@ -54,6 +54,11 @@ class CoordinatorTests(unittest.TestCase):
         snap = quota.snapshot("fake", "lookup")
         self.assertEqual(snap.consumed_units, 1)
         self.assertEqual(snap.reserved_units, 0)
+        repeated = quota.reconcile(
+            "r-1", evidence_source="coordinator_dispatch_boundary",
+            evidence_reference="r-1", invocation_confirmed=True, actual_units=1,
+        )
+        self.assertEqual(repeated, snap)
 
     def test_requires_reservation_id_when_quota_enabled(self):
         adapter = FakeAdapter()
@@ -94,6 +99,12 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(snap.consumed_units, 0)
         self.assertEqual(snap.reserved_units, 0)
         self.assertEqual(adapter.calls, 0)
+        repeated = coordinator.quota_manager.reconcile(
+            "not-invoked", evidence_source="coordinator_dispatch_boundary",
+            evidence_reference="not-invoked", invocation_confirmed=False,
+            confirmed_no_usage=True,
+        )
+        self.assertEqual(repeated, snap)
 
     def test_quota_missing_policy_fails_closed(self):
         adapter = FakeAdapter()
