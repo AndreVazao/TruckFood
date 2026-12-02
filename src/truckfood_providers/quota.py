@@ -269,7 +269,7 @@ class QuotaManager:
             if record is None:
                 raise QuotaReservationNotFound("reservation not found or expired")
             item = record.reservation
-            if record.state in {"settled", "settled_overrun", "released"}:
+            if record.state in {"settled", "settled_overrun", "released", "released_confirmed_no_usage"}:
                 if record.terminal_evidence == evidence:
                     return self._snapshot(item.provider_id, item.operation, item.window_id, now)
                 raise QuotaReservationConflict("terminal reconciliation evidence conflicts with prior result")
