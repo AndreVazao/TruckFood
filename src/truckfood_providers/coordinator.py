@@ -23,8 +23,9 @@ class CoordinatorResult:
 class ProviderExecutionCoordinator:
     """Fail-closed in-process coordinator; quota/breaker remain local components.
 
-    Quota reservations are settled conservatively at the reserved amount whenever
-    adapter invocation may have occurred. A result cannot prove zero provider use.
+    Adapter usage is accepted only through the dedicated typed result field.
+    Every invocation across retries must report a valid measurement; otherwise
+    settlement falls back to the full reservation.
     """
 
     def __init__(
@@ -76,14 +77,28 @@ class ProviderExecutionCoordinator:
                 )
 
         invocation_attempted = False
+        reported_usage_units = 0
+        usage_measurement_complete = True
 
         def attempt(_context: Any) -> DispatchResult:
-            nonlocal invocation_attempted
+            nonlocal invocation_attempted, reported_usage_units, usage_measurement_complete
 
             def call_dispatch() -> DispatchResult:
-                nonlocal invocation_attempted
+                nonlocal invocation_attempted, reported_usage_units, usage_measurement_complete
                 result = self.dispatcher.dispatch(decision, operation=operation, payload=payload)
-                invocation_attempted = invocation_attempted or result.metadata.get("provider_invoked") is True
+                entered = result.metadata.get("provider_invoked") is True
+                if entered:
+                    invocation_attempted = True
+                    units = result.usage_units
+                    if (
+                        isinstance(units, bool)
+                        or (units is not None and (not isinstance(units, int) or units < 0))
+                    ):
+                        usage_measurement_complete = False
+                    elif units is None:
+                        usage_measurement_complete = False
+                    elif usage_measurement_complete:
+                        reported_usage_units += units
                 return result
 
             return self.circuit_breaker.execute(provider_id, operation, call_dispatch)
@@ -103,15 +118,21 @@ class ProviderExecutionCoordinator:
         if reservation is not None:
             try:
                 if invocation_attempted:
-                    # Adapter entry is confirmed; charge the full reservation conservatively.
+                    # Only a complete measurement across every invocation may replace
+                    # the conservative reservation amount. Unknown attempts poison the sum.
+                    actual_units = reported_usage_units if usage_measurement_complete else reservation.units
                     self.quota_manager.reconcile(
                         reservation.reservation_id,
                         evidence_source="coordinator_dispatch_boundary",
                         evidence_reference=reservation.reservation_id,
                         invocation_confirmed=True,
-                        actual_units=reservation.units,
+                        actual_units=actual_units,
                     )
-                    quota_state = "settled_conservatively"
+                    quota_state = (
+                        "settled_reported_usage"
+                        if usage_measurement_complete
+                        else "settled_conservatively"
+                    )
                 else:
                     self.quota_manager.reconcile(
                         reservation.reservation_id,
@@ -127,7 +148,8 @@ class ProviderExecutionCoordinator:
                 metadata["quota_reconciliation_required"] = True
                 dispatch = DispatchResult(
                     outcome=dispatch.outcome, data=dispatch.data, error_code=dispatch.error_code,
-                    retryable=dispatch.retryable, adapter_id=dispatch.adapter_id, metadata=metadata,
+                    retryable=dispatch.retryable, adapter_id=dispatch.adapter_id,
+                    metadata=metadata, usage_units=dispatch.usage_units,
                 )
 
         metadata = dict(dispatch.metadata)
@@ -135,10 +157,17 @@ class ProviderExecutionCoordinator:
             "coordinator_attempts": attempts,
             "provider_invocation_attempted": invocation_attempted,
             "quota_state": quota_state,
+            "usage_reported": invocation_attempted and usage_measurement_complete,
+            "usage_units": reported_usage_units if invocation_attempted and usage_measurement_complete else None,
+            "usage_settlement": (
+                "reported" if invocation_attempted and usage_measurement_complete
+                else "conservative" if invocation_attempted else "not_invoked"
+            ),
         })
         dispatch = DispatchResult(
             outcome=dispatch.outcome, data=dispatch.data, error_code=dispatch.error_code,
-            retryable=dispatch.retryable, adapter_id=dispatch.adapter_id, metadata=metadata,
+            retryable=dispatch.retryable, adapter_id=dispatch.adapter_id,
+            metadata=metadata, usage_units=dispatch.usage_units,
         )
         return CoordinatorResult(dispatch, attempts, reservation.reservation_id if reservation else None,
                                 quota_state, invocation_attempted)
