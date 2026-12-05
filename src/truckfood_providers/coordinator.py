@@ -23,8 +23,9 @@ class CoordinatorResult:
 class ProviderExecutionCoordinator:
     """Fail-closed in-process coordinator; quota/breaker remain local components.
 
-    Quota reservations are settled conservatively at the reserved amount whenever
-    adapter invocation may have occurred. A result cannot prove zero provider use.
+    Adapter usage is accepted only through the dedicated typed result field.
+    Every invocation across retries must report a valid measurement; otherwise
+    settlement falls back to the full reservation.
     """
 
     def __init__(
@@ -147,7 +148,8 @@ class ProviderExecutionCoordinator:
                 metadata["quota_reconciliation_required"] = True
                 dispatch = DispatchResult(
                     outcome=dispatch.outcome, data=dispatch.data, error_code=dispatch.error_code,
-                    retryable=dispatch.retryable, adapter_id=dispatch.adapter_id, metadata=metadata,
+                    retryable=dispatch.retryable, adapter_id=dispatch.adapter_id,
+                    metadata=metadata, usage_units=dispatch.usage_units,
                 )
 
         metadata = dict(dispatch.metadata)
@@ -164,7 +166,8 @@ class ProviderExecutionCoordinator:
         })
         dispatch = DispatchResult(
             outcome=dispatch.outcome, data=dispatch.data, error_code=dispatch.error_code,
-            retryable=dispatch.retryable, adapter_id=dispatch.adapter_id, metadata=metadata,
+            retryable=dispatch.retryable, adapter_id=dispatch.adapter_id,
+            metadata=metadata, usage_units=dispatch.usage_units,
         )
         return CoordinatorResult(dispatch, attempts, reservation.reservation_id if reservation else None,
                                 quota_state, invocation_attempted)
