@@ -1,8 +1,8 @@
 # TruckFood — Project State
 
-**Version:** 3.7.0  
+**Version:** 4.1.0  
 **Status:** Active — Discovery / Foundation  
-**Last Update:** 2026-11-23  
+**Last Update:** 2026-11-29  
 **Repository:** `AndreVazao/TruckFood`  
 **Default Branch:** `main`
 
@@ -78,7 +78,8 @@ The discovery baseline now includes:
 - `docs/specifications/provider-contract-v1.schema.json`
 - `docs/specifications/examples/provider-capability.fixture.json`
 - `docs/specifications/examples/provider-result.fixture.json`
-- `docs/specifications/PROVIDER_RUNTIME_V1.md`
+- `docs/specifications/PROVIDER_RUNTIME_V1.md
+- `docs/specifications/PROVIDER_QUOTA_RECONCILIATION_V1.md``
 - `src/truckfood_providers/__init__.py`
 - `src/truckfood_providers/registry.py`
 - `tests/test_provider_registry.py`
@@ -513,3 +514,63 @@ No provider or quota scope is selected; no live provider evidence is claimed, an
 A consistency audit found that `PROVIDER_REGISTRY_V1.md` described the registry as having no runtime implementation, while the stacked provider-runtime work already contains `src/truckfood_providers/registry.py`, a deterministic local manifest loader and selector. The specification now distinguishes that implemented local foundation from a deployed/shared registry service and from real provider integrations.
 
 The manifest fixtures remain synthetic. No real provider is approved or production-enabled; no credentials, external health probes, provider calls, shared database, deployment or billing are introduced. This is a documentation accuracy correction only. PR #12 is stacked on PR #11; PRs #1–#12 remain open and unmerged.
+
+
+### 5.37 Provider registry malformed-input hardening (PR #13)
+
+A targeted code review of the registry loader/selector found malformed nested JSON values and non-string timestamps that could escape the intended `RegistryError` boundary as generic Python exceptions. The loader now validates nested governance/health objects, capability identity fields, digest format, operation-array shape and declaration maps before selection. Timestamp parsing rejects non-string values explicitly, and selection handles malformed operation/geography/rights structures as fail-closed rejection reasons.
+
+Four regression tests cover malformed governance objects, non-string timestamps, malformed capability operations and invalid digest formatting. The change remains local and dependency-free; no external provider calls, credentials, infrastructure or deployment are introduced. GitHub Actions passed on commit `542e9baf9c0a159d79df8b813ea8b192a70cd5ca` (run #45457170125). No local test execution is claimed. PR #13 is stacked on PR #12; PRs #1–#13 remain open and unmerged.
+
+
+### 5.38 Adapter dispatcher malformed-selection hardening (PR #14)
+
+A focused audit of the registry-to-adapter boundary found that a malformed or manually constructed `SelectionDecision` could make dispatch raise generic Python exceptions while inspecting capability operations. The dispatcher now validates the selected entry, adapter identity/version, capability declaration, operation list and payload mapping before looking up or invoking a trusted adapter. Invalid inputs return normalized `invalid` results and never invoke the adapter; unsupported but well-formed operations remain distinct.
+
+Four regression tests cover malformed operation entries, missing declarations, invalid adapter identity and non-mapping payloads. This protects the dispatcher boundary even when a decision did not originate from the validated registry loader. No adapter imports, external provider calls, credentials, new dependencies, infrastructure, billing or deployment are introduced. PR #14 is stacked on PR #13, remains open and unmerged, and GitHub Actions run #45498580832 passed on head commit `221effbc50566db6a3f7e9645f8d300e821e7a7a`. CodeRabbit skipped automatic review because reviews are disabled for non-default base branches; no human review is recorded.
+
+
+### 5.39 Provider execution orchestration contract v1 — proposed (PR #15)
+
+`docs/specifications/PROVIDER_EXECUTION_ORCHESTRATION_V1.md` defines the safe coordination boundary for the existing registry selector, trusted adapter dispatcher, retry executor, circuit breaker and quota manager. It specifies validation and quota admission before invocation, circuit-breaker and retry interaction, idempotency propagation, uncertain-outcome handling, explicit quota reconciliation, normalized results, safe metadata and a 20-case deterministic verification matrix.
+
+This is a contract/documentation increment only. It does not claim that a central coordinator has been implemented. The current quota manager and circuit breaker remain process-local; no durable/shared backend, real provider, credentials, network calls, billing, failover or deployment is introduced. The next implementation increment must add a small in-process coordinator with synthetic adapters and deterministic tests, preserving the contract's fail-closed and uncertain-usage rules.
+
+PR #14 was merged into the PR #13 base branch on 2026-11-27 (merge commit `6f4cd680bee9a77fd772f06061c9a4f83e9c9100`). Its head CI run #34 completed successfully on commit `eb6203c80d0d53c7e1b19f1e301d8485a72f61c1`; no local test execution is claimed. PR #15 is stacked on the updated PR #13 branch; the default `main` branch has not been changed.
+
+
+### 5.40 Provider execution coordinator v1 — implementation proposal (PR #16)
+
+Branch `feat/provider-execution-coordinator-v1` introduces an in-process `ProviderExecutionCoordinator` that composes the existing trusted adapter dispatcher, retry executor, circuit breaker and optional process-local quota manager. The initial implementation validates selection/request shape, requires a stable reservation ID when quota is configured, fails closed on quota admission errors, executes each retry attempt through circuit-breaker admission, and settles reserved units conservatively whenever provider invocation may have occurred. If no adapter invocation occurred, the reservation is explicitly released. The normalized result includes safe coordinator attempt/invocation/quota metadata.
+
+Synthetic tests cover quota reservation/settlement, missing reservation IDs, malformed selections, missing quota policies and quota release when no trusted adapter is actually entered. A follow-up correctness fix moves the invocation marker into the dispatcher: it is now set only after entering the registered adapter, including adapter exceptions, while selection/registration/operation rejection and circuit-open rejection remain non-invocations. The coordinator consumes this explicit dispatcher metadata instead of assuming that entering the dispatcher means provider work began. The implementation is an initial integration slice, not production readiness: quota and breaker state are process-local; synchronous adapter calls cannot be forcibly cancelled; uncertain outcomes are conservatively charged at the reserved amount rather than reconciled to actual provider usage; no failover or real provider is included. GitHub Actions validation is required; no local tests are claimed. PR #15 was merged into the PR #13 base on 2026-11-27 (merge SHA `75d410dbf7787e6e75945c69ed3502dff5489530`).
+
+
+### 5.41 Provider quota reconciliation contract v1 — proposal (PR #17)
+
+`docs/specifications/PROVIDER_QUOTA_RECONCILIATION_V1.md` defines a provider-neutral reconciliation lifecycle and evidence rules for reservations. It distinguishes reserved, invocation-confirmed, uncertain, expired-unresolved, settled, settled-overrun, released-confirmed-no-usage and reconciliation-required states; specifies idempotent terminal transitions, conflict handling, secret-free evidence, concurrency fencing, crash recovery and a 20-case verification matrix.
+
+The contract emphasizes that TTL expiry, adapter errors, timeouts and cancellation are not proof of zero usage. Confirmed over-reservation must be recorded as an overrun rather than clamped or discarded. Reconciliation is accounting repair only and must never re-invoke provider work. This is documentation only: no reconciler, shared backend, database selection, migrations, live provider, credentials, billing, deployment or external calls are added. CI validation is pending; no local tests are claimed. PR #16 was merged into the PR #13 base on 2026-11-29 (merge SHA `dd2a0396eac115bceb46252602b873ffcbe2280d`; CI run #41 passed on head `173d6cec23e664bc312c0ae858c3eac950f5a5ef`). The default `main` branch remains unchanged.
+
+
+### 5.42 Local provider quota reconciliation runtime v1 — PR #18
+
+Branch `feat/local-quota-reconciliation-runtime-v1` implements evidence-based reconciliation in the existing process-local quota manager. The new `reconcile()` API accepts bounded evidence source/reference strings and explicit invocation confirmation. Confirmed no-invocation evidence releases the reservation; confirmed invocation settles validated non-negative actual units; usage above the reservation is recorded as consumed usage and separately surfaced as overrun units. Identical terminal evidence is idempotent and conflicting terminal evidence is rejected without rewriting the original accounting. Reconciliation is accounting-only and never calls adapters or providers.
+
+New synthetic tests cover confirmed no-usage release, under-reservation settlement, zero usage after invocation, overruns, idempotency, conflicts, expiry retention, invalid evidence, unknown IDs and concurrent duplicate reconciliation. The implementation remains process-local/in-memory: no durable crash recovery, shared worker enforcement, backend selection, provider integration, credentials, billing, external calls or deployment are included. GitHub Actions validation is required; no local tests are claimed. PR #17 was merged on 2026-12-01 into the PR #13 stack base (merge SHA `b09ddc0e1374791f667c6d4c87ca49ecbe8ce7e4`). PR #18 was squash-merged on 2026-12-01 (merge SHA `68985de6db7b43f948adf1b64c04d06c18bab165`). GitHub Actions run #45 completed successfully for implementation commit `db0a066ea9010a4147eb5894ff8b49a821b4f9c0`; the subsequent head commit only corrected this project-state wording. No local test execution is claimed. Default `main` remains unchanged.
+
+
+### 5.43 Coordinator evidence-based quota reconciliation integration v1 — PR #19 validation repair
+
+Branch `feat/coordinator-quota-reconciliation-integration-v1` updates the provider execution coordinator to resolve reservations through the new `QuotaManager.reconcile()` API instead of direct `settle()`/`release()` calls. Adapter-entry confirmation records conservative settlement of the reserved units with stable, bounded evidence identifiers; proven no-invocation dispatch outcomes use confirmed-no-usage evidence to release the reservation. Existing public coordinator quota-state strings are preserved. Synthetic coordinator tests now repeat each terminal reconciliation to assert idempotency.
+
+This increment is a narrow integration change. It does not derive actual provider usage from adapter metadata, add persistent evidence, enable live providers, change retry/failover behavior, or introduce shared storage. Initial CI run #48 failed at the provider runtime tests. The first test adjustment removed a time-varying snapshot comparison, but run #50 exposed a separate implementation defect: the terminal state `released_confirmed_no_usage` was not included in the idempotent terminal-state check. The runtime now recognizes that state and returns the existing accounting snapshot when identical evidence is repeated; conflicting evidence remains rejected. Tests compare stable accounting fields (consumed, reserved and overrun units). A fresh GitHub Actions run is required to verify the fix; no local tests are claimed. PR #18 was merged into the PR #13 stack base on 2026-12-01 (merge SHA `68985de6db7b43f948adf1b64c04d06c18bab165`). Default `main` remains untouched.
+
+
+### 5.44 Trusted adapter usage reporting contract v1 — PR preparation
+
+`docs/specifications/TRUSTED_ADAPTER_USAGE_REPORTING_V1.md` defines a typed, provider-neutral usage-reporting boundary for explicitly registered trusted adapters. Usage must be supplied through a dedicated integer field, never inferred from arbitrary metadata; zero is distinct from unknown, and booleans/negative/fractional/string values are invalid.
+
+The contract requires the coordinator to observe every retry attempt and aggregate all valid invocation-confirmed usage. If any invocation has unknown or malformed usage, partial totals must not be trusted: the existing full-reservation conservative settlement remains in force. No invocation still permits confirmed-no-usage release. Overruns must flow unchanged into quota overrun accounting. The contract includes a synthetic verification matrix for retries, malformed reports, exceptions, deadlines, forged metadata and idempotency.
+
+This is a documentation-only contract gate. No runtime code, provider adapters, live calls, credentials, billing, network access, durable storage or deployment are added. The next implementation step is to introduce the typed result field and dispatcher validation, then coordinator retry aggregation under these rules. Branch: `feat/trusted-adapter-usage-accounting-v1`; PR creation and GitHub Actions validation are pending. The default `main` branch remains untouched.
