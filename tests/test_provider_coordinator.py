@@ -126,5 +126,87 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(adapter.calls, 0)
 
 
+
+    def test_adapter_usage_is_typed_and_rejects_invalid_values(self):
+        for value in (True, False, -1, 1.5, "2", object()):
+            with self.subTest(value=repr(value)):
+                with self.assertRaises(ValueError):
+                    AdapterResult(outcome="success", usage_units=value)
+        self.assertEqual(AdapterResult(outcome="success", usage_units=0).usage_units, 0)
+
+    def test_reported_usage_is_settled_and_overrun_is_preserved(self):
+        class UsageAdapter:
+            def execute(self, operation, payload):
+                return AdapterResult(outcome="success", usage_units=4,
+                                     metadata={"usage_units": 999})
+        coordinator, quota = self.make_coordinator(UsageAdapter())
+        result = coordinator.execute(Decision(), operation="lookup", payload={},
+                                    deadline_seconds=1, quota_units=1, reservation_id="usage-overrun")
+        self.assertEqual(result.quota_state, "settled_reported_usage")
+        self.assertEqual(result.dispatch.metadata["usage_units"], 4)
+        self.assertTrue(result.dispatch.metadata["usage_reported"])
+        snap = quota.snapshot("fake", "lookup")
+        self.assertEqual(snap.consumed_units, 4)
+        self.assertEqual(snap.overrun_units, 3)
+
+    def test_explicit_zero_usage_is_not_unknown(self):
+        class ZeroAdapter:
+            def execute(self, operation, payload):
+                return AdapterResult(outcome="success", usage_units=0)
+        coordinator, quota = self.make_coordinator(ZeroAdapter())
+        result = coordinator.execute(Decision(), operation="lookup", payload={},
+                                    deadline_seconds=1, reservation_id="zero-usage")
+        self.assertEqual(result.quota_state, "settled_reported_usage")
+        self.assertEqual(result.dispatch.metadata["usage_units"], 0)
+        self.assertEqual(quota.snapshot("fake", "lookup").consumed_units, 0)
+
+    def test_retry_attempt_usage_is_aggregated(self):
+        class RetryUsageAdapter:
+            def __init__(self):
+                self.values = iter([
+                    AdapterResult(outcome="unavailable", error_code="temporary",
+                                  retryable=True, usage_units=2),
+                    AdapterResult(outcome="success", usage_units=3),
+                ])
+            def execute(self, operation, payload):
+                return next(self.values)
+        coordinator, quota = self.make_coordinator(RetryUsageAdapter())
+        from truckfood_providers.resilience import OperationRetryPolicy, RetrySafety
+        result = coordinator.execute(
+            Decision(), operation="lookup", payload={}, deadline_seconds=1,
+            retry_policy=OperationRetryPolicy(safety=RetrySafety.IDEMPOTENT),
+            quota_units=1, reservation_id="retry-usage",
+        )
+        self.assertEqual(result.attempts, 2)
+        self.assertEqual(result.dispatch.metadata["usage_units"], 5)
+        self.assertEqual(result.quota_state, "settled_reported_usage")
+        snap = quota.snapshot("fake", "lookup")
+        self.assertEqual(snap.consumed_units, 5)
+        self.assertEqual(snap.overrun_units, 4)
+
+    def test_any_unknown_retry_attempt_forces_full_reservation_fallback(self):
+        class RetryUnknownAdapter:
+            def __init__(self):
+                self.values = iter([
+                    AdapterResult(outcome="unavailable", error_code="temporary",
+                                  retryable=True, usage_units=2),
+                    AdapterResult(outcome="success", usage_units=None),
+                ])
+            def execute(self, operation, payload):
+                return next(self.values)
+        coordinator, quota = self.make_coordinator(RetryUnknownAdapter())
+        from truckfood_providers.resilience import OperationRetryPolicy, RetrySafety
+        result = coordinator.execute(
+            Decision(), operation="lookup", payload={}, deadline_seconds=1,
+            retry_policy=OperationRetryPolicy(safety=RetrySafety.IDEMPOTENT),
+            quota_units=4, reservation_id="retry-unknown",
+        )
+        self.assertEqual(result.attempts, 2)
+        self.assertFalse(result.dispatch.metadata["usage_reported"])
+        self.assertIsNone(result.dispatch.metadata["usage_units"])
+        self.assertEqual(result.quota_state, "settled_conservatively")
+        self.assertEqual(quota.snapshot("fake", "lookup").consumed_units, 4)
+
+
 if __name__ == "__main__":
     unittest.main()

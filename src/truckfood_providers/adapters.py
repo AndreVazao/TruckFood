@@ -25,6 +25,7 @@ class AdapterResult:
     error_code: str | None = None
     retryable: bool = False
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    usage_units: int | None = None
 
     def __post_init__(self) -> None:
         if self.outcome not in NORMALIZED_OUTCOMES:
@@ -34,6 +35,12 @@ class AdapterResult:
                 raise ValueError(f"{self.outcome} requires a stable error_code")
         if self.outcome in {"success", "empty", "partial"} and self.error_code is not None:
             raise ValueError(f"{self.outcome} must not carry an error_code")
+        if self.usage_units is not None and (
+            isinstance(self.usage_units, bool)
+            or not isinstance(self.usage_units, int)
+            or self.usage_units < 0
+        ):
+            raise ValueError("usage_units must be a non-negative integer or None")
 
 
 class ProviderAdapter(Protocol):
@@ -58,6 +65,7 @@ class DispatchResult:
     retryable: bool = False
     adapter_id: str | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    usage_units: int | None = None
 
 
 class AdapterRegistrationError(ValueError):
@@ -178,5 +186,5 @@ class AdapterDispatcher:
         return DispatchResult(
             outcome=result.outcome, data=result.data, error_code=result.error_code,
             retryable=result.retryable, adapter_id=adapter_id,
-            metadata=metadata,
+            metadata=metadata, usage_units=result.usage_units,
         )
