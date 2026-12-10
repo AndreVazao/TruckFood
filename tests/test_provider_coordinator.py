@@ -208,5 +208,43 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(quota.snapshot("fake", "lookup").consumed_units, 4)
 
 
+    def test_adapter_exception_forces_full_reservation_fallback(self):
+        class RaisingAdapter:
+            def execute(self, operation, payload):
+                raise RuntimeError("synthetic private detail")
+        coordinator, quota = self.make_coordinator(RaisingAdapter())
+        result = coordinator.execute(
+            Decision(), operation="lookup", payload={}, deadline_seconds=1,
+            quota_units=3, reservation_id="adapter-exception",
+        )
+        self.assertEqual(result.dispatch.error_code, "adapter_execution_failed")
+        self.assertTrue(result.provider_invocation_attempted)
+        self.assertEqual(result.quota_state, "settled_conservatively")
+        self.assertFalse(result.dispatch.metadata["usage_reported"])
+        self.assertIsNone(result.dispatch.metadata["usage_units"])
+        self.assertNotIn("synthetic private detail", repr(result.dispatch.metadata))
+        snap = quota.snapshot("fake", "lookup")
+        self.assertEqual(snap.consumed_units, 3)
+        self.assertEqual(snap.reserved_units, 0)
+
+    def test_malformed_adapter_result_forces_full_reservation_fallback(self):
+        class MalformedAdapter:
+            def execute(self, operation, payload):
+                return {"outcome": "success", "usage_units": 0}
+        coordinator, quota = self.make_coordinator(MalformedAdapter())
+        result = coordinator.execute(
+            Decision(), operation="lookup", payload={}, deadline_seconds=1,
+            quota_units=2, reservation_id="malformed-adapter-result",
+        )
+        self.assertEqual(result.dispatch.error_code, "adapter_returned_invalid_result")
+        self.assertTrue(result.provider_invocation_attempted)
+        self.assertEqual(result.quota_state, "settled_conservatively")
+        self.assertFalse(result.dispatch.metadata["usage_reported"])
+        self.assertIsNone(result.dispatch.metadata["usage_units"])
+        snap = quota.snapshot("fake", "lookup")
+        self.assertEqual(snap.consumed_units, 2)
+        self.assertEqual(snap.reserved_units, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
