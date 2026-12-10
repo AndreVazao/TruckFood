@@ -25,6 +25,7 @@ class AdapterResult:
     error_code: str | None = None
     retryable: bool = False
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    usage_units: int | None = None
 
     def __post_init__(self) -> None:
         if self.outcome not in NORMALIZED_OUTCOMES:
@@ -34,6 +35,12 @@ class AdapterResult:
                 raise ValueError(f"{self.outcome} requires a stable error_code")
         if self.outcome in {"success", "empty", "partial"} and self.error_code is not None:
             raise ValueError(f"{self.outcome} must not carry an error_code")
+        if self.usage_units is not None and (
+            isinstance(self.usage_units, bool)
+            or not isinstance(self.usage_units, int)
+            or self.usage_units < 0
+        ):
+            raise ValueError("usage_units must be a non-negative integer or None")
 
 
 class ProviderAdapter(Protocol):
@@ -58,6 +65,7 @@ class DispatchResult:
     retryable: bool = False
     adapter_id: str | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    usage_units: int | None = None
 
 
 class AdapterRegistrationError(ValueError):
@@ -102,17 +110,47 @@ class AdapterDispatcher:
             )
 
         entry = decision.selected_entry
+        if not isinstance(entry, Mapping):
+            return DispatchResult(
+                outcome="invalid", error_code="selected_provider_entry_invalid",
+            )
         adapter_id = entry.get("adapter_id")
         adapter_version = entry.get("adapter_version")
-        declaration = decision.capability_declaration or {}
+        if not isinstance(adapter_id, str) or not adapter_id or not isinstance(adapter_version, str) or not adapter_version:
+            return DispatchResult(
+                outcome="invalid", error_code="selected_provider_identity_invalid",
+            )
+
+        declaration = decision.capability_declaration
+        if not isinstance(declaration, Mapping):
+            return DispatchResult(
+                outcome="invalid", error_code="provider_capability_declaration_invalid",
+                adapter_id=adapter_id,
+            )
+        operations = declaration.get("operations")
+        if not isinstance(operations, list) or any(not isinstance(item, Mapping) for item in operations):
+            return DispatchResult(
+                outcome="invalid", error_code="provider_capability_operations_invalid",
+                adapter_id=adapter_id,
+            )
+        if not isinstance(operation, str) or not operation:
+            return DispatchResult(
+                outcome="invalid", error_code="dispatch_operation_invalid",
+                adapter_id=adapter_id,
+            )
         declared = any(
             item.get("operation") == operation and item.get("support_state") == "supported"
-            for item in declaration.get("operations", [])
+            for item in operations
         )
         if not declared:
             return DispatchResult(
                 outcome="unsupported",
                 error_code="operation_not_declared_by_selected_provider",
+                adapter_id=adapter_id,
+            )
+        if not isinstance(payload, Mapping):
+            return DispatchResult(
+                outcome="invalid", error_code="dispatch_payload_invalid",
                 adapter_id=adapter_id,
             )
 
@@ -131,19 +169,22 @@ class AdapterDispatcher:
         try:
             result = registered.instance.execute(operation, payload)
         except Exception:
-            # Never expose provider exception text, credentials or raw response bodies.
+            # The trusted adapter was entered; never expose exception details.
             return DispatchResult(
                 outcome="unavailable", error_code="adapter_execution_failed",
                 retryable=False, adapter_id=adapter_id,
+                metadata={"provider_invoked": True},
             )
 
         if not isinstance(result, AdapterResult):
             return DispatchResult(
                 outcome="invalid", error_code="adapter_returned_invalid_result",
-                adapter_id=adapter_id,
+                adapter_id=adapter_id, metadata={"provider_invoked": True},
             )
+        metadata = dict(result.metadata)
+        metadata["provider_invoked"] = True
         return DispatchResult(
             outcome=result.outcome, data=result.data, error_code=result.error_code,
             retryable=result.retryable, adapter_id=adapter_id,
-            metadata=dict(result.metadata),
+            metadata=metadata, usage_units=result.usage_units,
         )
