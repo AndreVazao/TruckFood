@@ -55,6 +55,9 @@ class DeadlineQuotaAccountingTests(unittest.TestCase):
                 "adapter_id": "fake-adapter",
                 "adapter_version": "1",
             }
+            capability_declaration = {
+                "operations": [{"operation": "lookup", "support_state": "supported"}],
+            }
 
         result = coordinator.execute(
             Decision(),
