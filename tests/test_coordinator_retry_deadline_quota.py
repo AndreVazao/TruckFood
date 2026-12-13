@@ -5,7 +5,12 @@ from truckfood_providers.adapters import AdapterDispatcher, AdapterResult
 from truckfood_providers.circuit_breaker import CircuitBreaker
 from truckfood_providers.coordinator import ProviderExecutionCoordinator
 from truckfood_providers.quota import QuotaManager, QuotaPolicy
-from truckfood_providers.resilience import ResilienceExecutor, RetryPolicy
+from truckfood_providers.resilience import (
+    OperationRetryPolicy,
+    ResilienceExecutor,
+    RetryPolicy,
+    RetrySafety,
+)
 
 
 class FakeClock:
@@ -80,6 +85,7 @@ class RetryDeadlineQuotaTests(unittest.TestCase):
             operation="lookup",
             payload={},
             deadline_seconds=1,
+            retry_policy=OperationRetryPolicy(safety=RetrySafety.IDEMPOTENT),
             quota_units=4,
             reservation_id="deadline-before-retry",
         )
