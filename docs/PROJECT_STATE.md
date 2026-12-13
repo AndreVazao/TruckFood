@@ -2,7 +2,7 @@
 
 **Version:** 4.1.0  
 **Status:** Active — Discovery / Foundation  
-**Last Update:** 2026-11-29  
+**Last Update:** 2026-12-13  
 **Repository:** `AndreVazao/TruckFood`  
 **Default Branch:** `main`
 
@@ -596,4 +596,11 @@ This increment adds synthetic regression tests only; it does not change runtime 
 
 A synthetic coordinator regression now simulates an adapter that returns only after the execution deadline and cannot provide a usage measurement. The deadline response must not erase the coordinator's independent adapter-entry evidence: the invocation remains classified as attempted, the usage measurement remains unknown, and the complete reservation is settled conservatively rather than released or partially charged. The test also asserts that the reservation is no longer outstanding.
 
-This increment adds a synthetic regression test and corrects the PR #22 merge/CI record above. The first CI run exposed an incomplete synthetic selection fixture (missing its capability declaration), causing the circuit breaker to sanitize a pre-dispatch exception. The fixture now supplies the same declared-operation shape required by the dispatcher; no production runtime change is warranted. No retry policy, provider integration, persistence, infrastructure, credentials, billing or deployment is changed. GitHub Actions validation is required; no local test execution is claimed. Branch: `test/coordinator-deadline-quota-accounting-v1`.
+This increment adds a synthetic regression test and corrects the PR #22 merge/CI record above. The first CI run exposed an incomplete synthetic selection fixture (missing its capability declaration), causing the circuit breaker to sanitize a pre-dispatch exception. The fixture now supplies the same declared-operation shape required by the dispatcher; no production runtime change is warranted. No retry policy, provider integration, persistence, infrastructure, credentials, billing or deployment is changed. PR #23 was squash-merged into the provider-runtime stack on 2026-12-13 (merge commit `79c4e4cafe044b787a5cbeede639373a25141a36`); GitHub Actions run #62 passed on exact head `6e1e2e62cc45e21b8d3dd3e10adccb90f38a169f`. No local test execution is claimed. The default `main` branch remains unchanged.
+
+
+### 5.48 Deadline before a subsequent retry — quota accounting regression
+
+A synthetic coordinator regression covers a transient first adapter result with a valid typed usage report, followed by a backoff that consumes the remaining overall deadline before another attempt can begin. The coordinator must retain the confirmed first invocation, return `execution_deadline_exceeded`, report exactly one adapter attempt, settle the measured usage from that invocation, and release all outstanding reservation units. A retry that never entered the adapter must not be counted as an invocation or poison an otherwise complete usage measurement.
+
+This is test-only coverage using a fake monotonic clock, synthetic adapter and deterministic sleeper. It does not change retry policy or runtime behavior and introduces no provider calls, credentials, billing, persistence, infrastructure or deployment. GitHub Actions validation is required; no local test execution is claimed. Branch: `test/coordinator-deadline-before-retry-v1`.
