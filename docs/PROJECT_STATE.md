@@ -611,3 +611,10 @@ This is test-only coverage using a fake monotonic clock, synthetic adapter and d
 A synthetic coordinator regression advances a fake monotonic clock past the execution deadline before the resilience executor starts its first attempt. The coordinator must return `execution_deadline_exceeded` with zero attempts, retain a confirmed no-invocation classification, release the full quota reservation, and leave consumed, reserved and overrun units at zero. The registered synthetic adapter fails the test if it is entered.
 
 This test-only increment verifies the other side of the deadline boundary alongside the post-entry and between-retry cases. It uses no real provider, credentials, network calls, billing, persistence, infrastructure or deployment. GitHub Actions validation is required; no local test execution is claimed. Branch: `test/coordinator-deadline-before-first-attempt-v1`.
+
+
+### 5.50 Adapter operation unsupported at dispatch — quota release regression
+
+A synthetic coordinator regression registers a trusted adapter identity that does not implement the operation selected by the provider capability declaration. The dispatcher must reject the operation before entering adapter code; the coordinator must preserve the no-invocation classification, release the complete quota reservation, and leave consumed, reserved and overrun units at zero. The adapter fixture raises if its execution method is entered.
+
+This is test-only coverage for the distinction between an operation declared by provider capability metadata and an operation actually implemented by the registered trusted adapter. It does not change production dispatch behavior, provider integrations, credentials, billing, persistence, infrastructure or deployment. GitHub Actions validation is required; no local test execution is claimed. Branch: `test/coordinator-unsupported-adapter-quota-release-v1`.
