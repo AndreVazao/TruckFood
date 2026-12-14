@@ -625,3 +625,10 @@ This is test-only coverage for the distinction between an operation declared by 
 A synthetic coordinator regression selects an adapter identity/version that is absent from the trusted in-process dispatcher registry while the provider capability declaration marks the requested operation as supported. Dispatch must return `trusted_adapter_not_registered` without entering provider code; the coordinator must retain a confirmed no-invocation classification, release the full reservation, and leave consumed, reserved and overrun quota units at zero.
 
 This test-only increment distinguishes a missing trusted runtime registration from an adapter that is registered but lacks the requested operation (section 5.50). It does not change production dispatch behavior or introduce provider calls, credentials, billing, persistence, infrastructure or deployment. GitHub Actions validation is required; no local test execution is claimed. Branch: `test/coordinator-unregistered-adapter-quota-release-v1`.
+
+
+### 5.52 No provider selected — quota admission boundary regression
+
+A synthetic coordinator regression supplies a valid execution request but a selection decision with no selected provider. The coordinator must reject with `provider_selection_invalid` before quota admission or resilience execution, report zero attempts and no invocation, and leave consumed, reserved and overrun quota units at zero. A registered synthetic adapter fails if execution is entered.
+
+This test-only increment verifies that the quota lifecycle begins only after a provider has actually been selected. It does not change production behavior or introduce provider calls, credentials, billing, persistence, infrastructure or deployment. GitHub Actions validation is required; no local test execution is claimed. Branch: `test/coordinator-no-selection-quota-boundary-v1`.
