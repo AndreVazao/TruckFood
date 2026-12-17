@@ -632,3 +632,10 @@ This test-only increment distinguishes a missing trusted runtime registration fr
 A synthetic coordinator regression supplies a valid execution request but a selection decision with no selected provider. The coordinator must reject with `provider_selection_invalid` before quota admission or resilience execution, report zero attempts and no invocation, and leave consumed, reserved and overrun quota units at zero. A registered synthetic adapter fails if execution is entered.
 
 This test-only increment verifies that the quota lifecycle begins only after a provider has actually been selected. It does not change production behavior or introduce provider calls, credentials, billing, persistence, infrastructure or deployment. GitHub Actions validation is required; no local test execution is claimed. Branch: `test/coordinator-no-selection-quota-boundary-v1`.
+
+
+### 5.53 Invalid execution request — quota admission boundary regression
+
+Synthetic coordinator regressions cover an empty operation and a non-mapping payload after a provider has been selected. Both must return `execution_request_invalid` before quota admission or resilience execution, with zero attempts, no provider invocation, no reservation identifier and consumed, reserved and overrun quota units all remaining zero. A registered synthetic adapter fails if execution is entered.
+
+This test-only increment verifies that malformed execution input cannot create a quota reservation. It does not change production behavior or introduce provider calls, credentials, billing, persistence, infrastructure or deployment. GitHub Actions validation is required; no local test execution is claimed. Branch: `test/coordinator-invalid-request-quota-boundary-v1`.
