@@ -1,138 +1,132 @@
-# Portugal Data Sources
+# Portugal Data Sources — Phase 1 Decision Matrix
 
-**Status:** Discovery / candidate registry  
-**Date:** 2026-09-15
+**Status:** Phase 1 decision record (documentary; no provider integration)  
+**Last reviewed:** 2026-12-25  
+**Market scope:** Portugal, initial controlled geographic coverage  
+**Evidence convention:** **VERIFIED — Muse, 2026-12-25** means supplied field research/measurement by Muse on that date. **TO VERIFY** means no current primary-source/legal/contractual confirmation is claimed here.
 
-## Purpose
+## 1. Executive decision
 
-Identify Portuguese sources that can support TruckFood's **CHEGAR → PARAR → COMER → DESCANSAR → CONTINUAR** mission, with special attention to professional truck transport.
+TruckFood should launch its first data seed from **OSM + TruckFood-curated records + community confirmation**, not from a single commercial POI feed or an assumed official nationwide feed.
 
-This document is a discovery record, not a declaration that any source is safe, complete, authoritative for navigation, or licensed for unrestricted commercial reuse.
+The product rule is **quality over quantity**. A map marker is not proof of truck access, capacity, opening, safety, facilities or legal permission. Unknown stays unknown; unverified records must never be displayed as confirmed.
 
-## 1. Road and traffic restrictions
+### Portugal baseline measured by Muse
 
-### IMT — Instituto da Mobilidade e dos Transportes
+**VERIFIED — Muse, 2026-12-25 (Overpass query):**
+- 460 Portuguese objects tagged as service/rest areas using `highway=services/rest_area`.
+- 149 parking objects tagged for heavy vehicles using `amenity=parking` plus `hgv=yes/designated`.
 
-**Role:** primary candidate for legal/regulatory information concerning road transport, dangerous goods and transport restrictions.
+These are counts of matching OSM tags at query time, not an audit of unique physical sites, completeness, operating status or actual truck suitability. Tagging is sparse and inconsistent; absence of a tag is not proof that trucks are prohibited. The 149 figure is a deliberately narrow tag-based subset, not a national inventory.
 
-Relevant finding: IMT publishes specific restrictions for heavy vehicles carrying dangerous goods. Its current information includes time and road-network restrictions and special authorisations. IMT also publishes ADR material, including ADR 2025 and the Portuguese regulatory framework.
+## 2. Decision matrix
 
-**TruckFood use:** regulatory source/reference; do not turn a regulatory page into an automatic routing rule without validation of scope, dates, exceptions and legal status.
+| Category | Candidate source | Licence / reuse | Cost and limits | Storage / reuse | Portugal coverage | Risk | Phase 1 verdict |
+|---|---|---|---|---|---|---|---|
+| Heavy-truck parking | OSM; TruckFood field curation; community | OSM data: ODbL; attribution and applicable database obligations must be respected. Community submissions need explicit product terms/consent. | OSM data has no per-record API price; extraction, hosting, moderation and verification still cost engineering/operations. Public endpoints are not an unlimited production backend. | Store OSM-derived data with source/provenance and ODbL compliance. Store TruckFood observations separately with author/time/evidence and consent. Do not copy third-party page text/photos without permission. | **VERIFIED — Muse 25-12-2026:** 149 matches for `amenity=parking` + `hgv=yes/designated`; not a complete inventory. | Sparse tags, stale capacity/services, access/height/weight restrictions, duplicates, false confidence. | **USE NOW** as discovery seed only; confirm each location before showing it as truck-confirmed. |
+| Service/rest areas | OSM; concessionaire websites as discovery references; TruckFood/community | OSM: ODbL. Concessionaire page/data reuse and commercial rights **TO VERIFY per operator**. | OSM discovery has no per-record charge; updates and verification are not free. No official complete feed confirmed. | OSM with attribution/provenance. Concessionaire pages only as human discovery references until written/clear reuse permission and permitted fields are confirmed. | **VERIFIED — Muse 25-12-2026:** 460 OSM matches for `highway=services/rest_area`; count is tag-based. | Completeness, current services, direction-of-travel access, heavy-vehicle capacity and overnight rules. | **USE NOW** for OSM discovery; **EVALUATE** operator feeds only after reuse review. |
+| Restaurants / food | OSM; direct restaurant submissions; TruckFood community; operator contact | OSM ODbL. Direct submissions require clear permission for submitted text/media and privacy-safe terms. Any third-party directory licence **TO VERIFY**. | No cost claim for future moderation, support or ingestion. Avoid paid POI APIs in the zero-cost beta. | Prefer TruckFood-owned factual fields and source links; OSM-derived data remains traceable and ODbL-compliant. No bulk copying of commercial directory content. | No complete official nationwide restaurant feed identified in Muse's research; local completeness **TO VERIFY**. | A restaurant existing does not prove truck access, parking, opening hours or suitability for drivers. | **USE NOW** for manually verified seed and community submissions; no external commercial POI dependency. |
+| Road / vehicle restrictions | IMT; Diário da República; Infraestruturas de Portugal; municipal notices; concessionaires | Official publication is a source of reference, not blanket permission to republish datasets. Dataset-specific licence/reuse and legal interpretation **TO VERIFY**. | Access price/API quotas not established here. Human legal review and ongoing monitoring have operational cost. | Store normalized facts, source URL/reference, publication/effective dates, scope and verification. Do not ingest a web page as an automatic routing rule without legal and technical review. | National/legal sources exist, but no unified, ready-to-use live heavy-truck restrictions feed confirmed. | High consequence: exceptions, time windows, vehicle class, temporary works, legal amendments and outdated notices. | **EVALUATE** for controlled informational records; **REJECT** autonomous legal routing claims in MVP v1. |
+| Map tiles | MapLibre client + OpenFreeMap public instance | **VERIFIED — Muse 25-12-2026:** public instance stated to be free, commercial use allowed, no key/account, no view cap; attribution required; no SLA. Confirm current service terms before production reliance. | **VERIFIED — Muse 25-12-2026:** €0 access at measured/researched terms; no SLA. Self-hosting introduces infrastructure/operations cost. | Tiles are rendered by MapLibre; do not treat tiles as TruckFood POI data. Follow attribution and service terms. Self-host only after infrastructure/cost decision. | Portugal coverage via underlying vector map; local feature completeness **TO VERIFY**. | Public service can change or fail; no SLA; style/data coverage may not fit truck-specific needs. | **USE NOW** for beta map display, with attribution and graceful failure; keep tile source replaceable. |
+| Geocoding / search | TruckFood's own curated-location search; later evaluate openrouteservice geocoding or self-hosted Photon | Own records: TruckFood controls its own submitted/verified fields subject to user terms. External provider terms **TO VERIFY** before use. | Own-record search avoids per-request external geocoding cost. | Search only TruckFood-owned/approved records; retain their provenance. Do not persist external geocoder results until storage rights are confirmed. | Coverage equals seeded records; expand through verified submissions. | Poor address normalization, misspellings, duplicates, dependency on external limits. | **USE NOW:** search our own locations. **EVALUATE:** Photon self-host / openrouteservice geocoding later. |
+| Geocoding — public Nominatim | Public Nominatim endpoint | Public service policy is restrictive; production suitability must follow its current usage policy. | **VERIFIED — Muse 25-12-2026:** maximum 1 request/second for the entire app, no autocomplete/heavy use, access revocable. | Not a production geocoding backend; do not build a dependency or store results on an assumed unrestricted basis. | Global coverage does not remove usage constraints. | Single shared app-wide throughput limit, revocation and policy breach. | **REJECT for production app**; at most controlled manual research if policy permits. |
+| Truck routing | openrouteservice `driving-hgv` candidate; later HERE/TomTom evaluation | Provider terms and storage/caching rights **TO VERIFY** against selected plan and use. | **VERIFIED — Muse 25-12-2026:** Standard free plan reported around 2,000 directions/day; exact quota must be checked in the account. Account registration is André's decision. No real-time traffic. | Keep behind provider adapter. Do not persist provider outputs unless terms allow. No routing promise in MVP v1. | Portugal coverage/quality for relevant HGV profiles **TO VERIFY by route tests**. | Quotas, profile restrictions, no live traffic, data accuracy and contractual changes. | **EVALUATE post-MVP** behind adapter; **NOT IN MVP v1**. |
 
-### Infraestruturas de Portugal (IP)
+## 3. Source-specific findings and boundaries
 
-**Role:** primary candidate for national-road-network information, traffic regimes, road infrastructure and operational changes.
+### OpenStreetMap
 
-A current 2026 example demonstrates why this source class matters: new VCI restrictions for heavy goods vehicles in Porto enter into force on 15 September 2026, with weekday time restrictions. This is exactly the type of time-dependent rule that TruckFood must model rather than flatten into a permanent road closure.
+**VERIFIED — Muse, 2026-12-25:** Overpass returned the two counts above. OSM is a discovery and geographic seed, not a verified truck-safety database. ODbL attribution and database obligations must be implemented correctly; this document does not replace a legal review of the intended database combination/distribution model.
 
-**TruckFood use:** official restriction/event source, road-network context, and candidate source for operational/temporary information.
+Every imported object should retain at least its OSM element type/ID, source URL or query provenance, retrieval timestamp, tags used, and a review state. Preserve the distinction between an OSM tag and a TruckFood-verified fact.
 
-### Diário da República / official legislation
+### OpenFreeMap + MapLibre
 
-**Role:** legal source for published legislation and regulations.
+**VERIFIED — Muse, 2026-12-25:** the public OpenFreeMap instance was checked as free to use without key or registration, with commercial use allowed, no view limit, attribution required and no SLA. It supplies vector map tiles for MapLibre; it does not supply geocoding or routing.
 
-The road-network legal framework explicitly recognises service areas, rest areas and parking areas. The current consolidated Estatuto das Estradas da Rede Rodoviária Nacional includes later amendments and should be treated as a legal reference rather than a geospatial POI feed.
+Decision: use as the beta display layer, not as the source of truth for locations. Keep the style/tile endpoint configurable. A self-hosted fallback is a future option, not a zero-cost assumption: hosting, updates, storage and operations must be costed.
 
-**TruckFood use:** legal verification and provenance for rules.
+### Nominatim
 
-## 2. Rest areas, service areas and truck parking
+**VERIFIED — Muse, 2026-12-25:** public endpoint limit is one request per second for the whole application; no autocomplete/heavy use; access can be revoked. Therefore it is not suitable as TruckFood's production-app geocoder. Do not evade the limit by distributing requests across clients or endpoints.
 
-Portuguese road legislation recognises **áreas de repouso**, **parques de estacionamento** and **áreas de serviço**. This gives TruckFood a useful official vocabulary and data model foundation.
+### openrouteservice
 
-However, the legal existence of a category does not provide a ready-made nationwide, real-time, truck-capacity dataset. TruckFood will therefore likely need to combine:
+**VERIFIED — Muse, 2026-12-25:** `driving-hgv` supports truck-related vehicle parameters including dimensions, weight and ADR; Standard free plan was reported at approximately 2,000 directions/day, subject to confirmation in the account. No real-time traffic. Registration and account creation are André's decision.
 
-- official/concessionaire location data;
-- OpenStreetMap/open geographic data;
-- municipality/local sources where available;
-- community confirmations;
-- direct business/operator submissions.
+Decision: candidate for post-MVP routing only, behind the existing provider adapter boundary. The free quota and commercial terms must be rechecked before activation.
 
-### Concessionaires
+### Official and concessionaire sources
 
-Concessionaire websites can expose operational details not present in general legal sources. For example, Auto-Estradas do Atlântico lists service areas and explicitly identifies parking for heavy vehicles and driver showers at some locations. Brisa also publishes its service-area network and services.
+**VERIFIED — Muse, 2026-12-25:** `dados.gov.pt` is the central catalogue; Infraestruturas de Portugal publishes open datasets including national-road-network geometry. Muse did not find a ready, complete official dataset for heavy-truck service areas/parking with capacity and services. IMT and Diário da República are legal/regulatory references. Concessionaires such as Brisa and Auto-Estradas do Atlântico publish service-area information, but commercial reuse must be confirmed before ingestion.
 
-**Important:** these pages are useful discovery sources, but commercial reuse rights and update mechanisms must be checked before ingestion into a production database.
+Decision: use official/legal and concessionaire pages as discovery/verification references. Do not bulk-ingest concessionaire content or claim commercial reuse until terms/permission are confirmed.
 
-## 3. Restaurants and driver-oriented food
+## 4. Initial seed geography
 
-There is no single Portuguese official nationwide restaurant dataset suitable as the TruckFood product database.
+### Proposed pilot: A1 corridor, Lisboa–Porto
 
-Candidate layers:
+**PROPOSAL — TO VERIFY, not a measured density conclusion.** Start with the A1 Lisboa–Porto corridor because it gives a bounded north-south pilot on a major freight axis and is operationally easier to curate than a nationwide rollout. Muse's 460 national OSM service/rest-area count does not establish how many lie on or near the A1. Before freezing the corridor, run and retain a corridor-bounded Overpass extract, deduplicate physical sites and inspect access from both directions.
 
-1. OpenStreetMap for geographic/POI baseline.
-2. Commercial POI providers where licensing permits the intended use.
-3. Direct restaurant/operator submissions.
-4. TruckFood community observations and confirmations.
+A2 (Lisboa–Algarve) is a possible second corridor, not part of the initial commitment. The final zone remains André's decision.
 
-TruckFood should store provenance per fact and avoid treating a restaurant's presence on a map as proof that a truck can access or park there.
+### First seed size and selection
 
-## 4. Key data model implication
+Target **20–40 candidate physical locations** for the first curated seed (order of tens, not thousands). This is a workload target, not a claim that 20–40 already verified truck stops exist on the A1. If fewer pass validation, publish fewer; never lower the evidence threshold to hit the target.
 
-Portugal research reinforces the existing TruckFood model:
+Prioritize:
+1. OSM service/rest-area candidates along the corridor and nearby approaches.
+2. Truck parking candidates with explicit heavy-vehicle tags.
+3. Concessionaire-listed facilities as human discovery leads only.
+4. Directly confirmed independent restaurants/parking facilities near the corridor.
 
-`Location + Vehicle Context + Restriction + Source + Effective Time + Confidence + Freshness`
+### Validation gate before a location is shown as confirmed
 
-For a parking location, examples include:
+A record can be marked **CONFIRMED** only when:
+- physical place and coordinates are checked against at least one traceable source;
+- truck access is explicitly evidenced (operator confirmation, authoritative sign/rule, or direct field/community confirmation with evidence); unknown is not allowed to become yes;
+- direction/access route and any material vehicle constraints are recorded or explicitly unknown;
+- capacity, overnight permission, opening hours, toilets, showers, food and fuel are individually marked known/unknown with source and timestamp;
+- source identity, evidence link/reference, verification method, verifier and date are retained;
+- conflicting or stale evidence is flagged and the record is downgraded until resolved.
 
-- truck access allowed / unknown;
-- articulated vehicles allowed / unknown;
-- estimated or reported truck capacity;
-- overnight parking allowed / unknown;
-- lighting;
-- surveillance;
-- WC;
-- showers;
-- restaurant;
-- fuel;
-- paid/free;
-- source;
-- last confirmation;
-- confidence.
+An OSM tag alone may make a location a **CANDIDATE**, never **CONFIRMED**. Community reports need corroboration for safety-critical claims; report count alone is not proof. Display freshness and confidence to users.
 
-For a road restriction:
+## 5. Phase 1 exit criteria
 
-- road/segment/area;
-- restriction type;
-- affected vehicle profile;
-- legal vs physical restriction;
-- start/end/effective schedule;
-- source;
-- publication/update date;
-- confidence;
-- verification state.
+Phase 1 is complete only when all of the following are evidenced in the repository:
+1. This matrix records source, licence/reuse, cost/limits, storage, PT coverage, risk and verdict for every required category.
+2. Each source in the registry has an owner/status, provenance, date reviewed and unresolved legal/technical questions.
+3. The A1 pilot corridor has a retained query boundary, deduplicated candidate count and a documented reason for the final seed scope; any count not yet measured remains explicitly pending.
+4. A first seed list has a realistic candidate count and per-location validation state; no unverified candidate is represented as confirmed.
+5. The confirmation checklist and evidence fields are defined and applied to every published seed record.
+6. €0/month beta assumptions are documented with service dependencies, no-SLA risks and a fallback/disable strategy.
+7. No account is registered, paid plan activated, external data ingested under unclear rights, or service published without André's explicit decision.
 
-## 5. Critical finding
+## 6. Decisions reserved for André
 
-The strongest Portuguese sources are not necessarily machine-ready product feeds. TruckFood must build a **source adapter + normalisation + provenance** layer rather than scrape pages directly into the product database.
+- Final initial corridor/zone: A1 Lisboa–Porto, A2, or a smaller segment.
+- Whether Muse may create accounts in free services such as openrouteservice; account registration is not authorized by this document.
+- Whether to contact concessionaires for written reuse permission or data partnership.
+- Whether to accept any non-zero recurring or one-off infrastructure cost.
+- Any public launch, app-store publication, domain, monetization or external contractual commitment.
 
-No single source found in this phase is sufficient to guarantee that a truck route or parking decision is safe.
+## 7. Evidence ledger
 
-## 6. Initial source priority
+| Claim | Status | Date / owner | Boundary |
+|---|---|---|---|
+| 460 OSM service/rest-area tag matches in Portugal | **VERIFIED** | Muse, 2026-12-25 | Query result, not audited unique sites |
+| 149 OSM heavy-truck parking tag matches | **VERIFIED** | Muse, 2026-12-25 | Narrow tag subset, not national completeness |
+| OpenFreeMap public instance free/no key/no view cap/commercial use/attribution/no SLA | **VERIFIED** | Muse, 2026-12-25 | Recheck terms and operational availability before production reliance |
+| Nominatim public limit and restrictions | **VERIFIED** | Muse, 2026-12-25 | Not production-app recommendation |
+| openrouteservice HGV profile and approximate Standard directions quota | **VERIFIED** | Muse, 2026-12-25 | Exact account quota/terms still to verify; no account created |
+| No complete official PT truck-stop feed found in research | **VERIFIED AS RESEARCH RESULT** | Muse, 2026-12-25 | Not proof that no private/local dataset exists |
+| A1 has enough suitable sites for 20–40 seed | **TO VERIFY** | Pending corridor extract and manual audit | Target size only, not a measured availability claim |
+| Concessionaire commercial reuse | **TO VERIFY** | Pending operator terms/permission | Discovery reference only |
+| Supabase free-tier fit and limits | **TO VERIFY** | Phase 3 | No capacity or cost guarantee |
 
-| Source class | Priority | Intended role |
-|---|---:|---|
-| IMT | Very high | Legal/regulatory and dangerous-goods restrictions |
-| Infraestruturas de Portugal | Very high | National network and operational restrictions/events |
-| Diário da República | Very high | Legal verification |
-| Autoestrada concessionaires | High | Service/rest-area operational details |
-| OSM | High | Geographic/POI/restriction foundation |
-| Municipal/local sources | Medium | Local restrictions and facilities |
-| TruckFood community | High | Reality confirmations and changes |
-| Commercial POI providers | Conditional | Search/POI enrichment, subject to licensing |
+## 8. Conclusion
 
-## 7. Discovery conclusion
+The Phase 1 decision is to start with a small, auditable Portuguese seed built from OSM discovery, TruckFood-owned curation and community confirmation. Use OpenFreeMap + MapLibre for map display and search only TruckFood's own approved locations. Keep geocoding and routing replaceable; do not use public Nominatim in production and do not promise truck routing in MVP v1.
 
-Portugal is viable as TruckFood's first market, but the product should not be built around a single government feed or a single commercial map provider.
-
-The practical architecture is a **Portuguese source registry feeding a normalized TruckFood data model**, with explicit provenance, effective dates, confidence and conflict handling.
-
----
-
-## External research references
-
-- IMT — Autorizações Especiais de Circulação / dangerous-goods restrictions.
-- IMT — ADR and dangerous-goods regulatory material.
-- Infraestruturas de Portugal — VCI heavy-goods traffic regime, effective 15 September 2026.
-- Diário da República / consolidated road-network statute.
-- Auto-Estradas do Atlântico — service areas and services.
-- Brisa Concessão — service-area network.
+The product must prefer an honest empty result over an unsafe or falsely confirmed result.
