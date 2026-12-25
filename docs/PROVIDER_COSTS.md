@@ -1,103 +1,84 @@
-# Provider Cost Reality
+# Provider Cost Reality — Zero-Cost Beta Baseline
 
-**Status:** Discovery / indicative pricing  
-**Date:** 2026-09-15
+**Status:** Phase 1 cost decision record  
+**Reviewed:** 2026-12-25  
+**Target:** €0/month external operating spend until beta, excluding costs not yet incurred/approved (developer time, existing personal equipment/connectivity, and any future infrastructure decision).
 
-## Purpose
+This is a cost-control architecture, not a promise that a public free service has an SLA or will remain free forever. No account was created, paid plan activated or spend authorized by this document.
 
-Compare the economic shape of external map, routing, geocoding and POI providers before TruckFood commits to an architecture that creates avoidable operating costs.
+## 1. Approved €0/month beta candidate stack
 
-Prices below are indicative public list prices found during discovery and can change. They are not a commercial quotation.
+| Layer | Candidate / decision | Cost evidence | Limits / risks | Storage and reuse | Status |
+|---|---|---|---|---|---|
+| Map rendering | MapLibre client + public OpenFreeMap vector tiles | **VERIFIED — Muse 2026-12-25:** public instance checked as free, no key/registration, no view cap, commercial use allowed; attribution required. | No SLA; service/terms can change. Does not provide geocoding or routing. | Tiles are display infrastructure, not TruckFood's location database. Follow attribution and current terms. | **USE FOR BETA**, with replaceable endpoint and failure handling. |
+| Location search | Search TruckFood's own curated/approved records | No external geocoding request cost in the proposed design. | Search quality limited to our seeded coverage; requires normalized names/aliases and coordinates. | Search only records we own or are permitted to use. Preserve provenance per field. | **USE NOW**. |
+| Location seed | OSM + manual TruckFood curation + moderated community reports | OSM data available under ODbL; no per-record API price is claimed. | Data extraction, update, hosting, moderation and quality assurance still consume resources. Public OSM services are not assumed to be unlimited production infrastructure. | ODbL obligations/attribution apply; maintain source IDs and lineage. Community submissions require terms/consent. | **USE NOW**, subject to source registry rules. |
+| Backend/database | Supabase Free tier | **TO VERIFY — Phase 3.** No current capacity or zero-cost guarantee asserted here. | Need workload tests for database, storage, egress, auth, backups, quotas, sleeping/availability and upgrade triggers. | Define export/backup and migration strategy before relying on it. | **CANDIDATE ONLY**, not approved as a cost guarantee. |
+| Truck routing | openrouteservice `driving-hgv` | **VERIFIED — Muse 2026-12-25:** Standard free plan reported around 2,000 directions/day; exact account quota to confirm. | Account registration required; quota/terms may change; no real-time traffic; profile/coverage must be tested. | Keep behind provider adapter; persist outputs only if provider terms allow. | **POST-MVP CANDIDATE**, not part of MVP v1 promise. |
+| Geocoding | Own-location search first; Photon self-host or openrouteservice later | No external cost for own-record search. Self-host has infrastructure cost; hosted provider quotas/terms pending. | Own search only covers known records; external providers introduce quotas and storage conditions. | Do not store third-party geocoder results until terms allow. | **OWN SEARCH NOW; EXTERNAL EVALUATION LATER**. |
 
-## 1. Google Maps Platform
+## 2. Public services: verified facts and operational caveats
 
-Google uses pay-as-you-go SKU pricing. Its current public pricing shows, among other services:
+### OpenFreeMap
 
-- Routes Compute Routes Essentials: 10,000 free monthly events, then $5 per 1,000 at the first paid tier.
-- Routes Compute Routes Pro: 5,000 free monthly events, then $10 per 1,000 at the first paid tier.
-- Geocoding: 10,000 free monthly events, then $5 per 1,000 at the first paid tier.
-- Places Text Search Essentials: 10,000 free monthly events, then $5 per 1,000 at the first paid tier.
-- Places Nearby Search Pro: 5,000 free monthly events, then $32 per 1,000 at the first paid tier.
+**VERIFIED — Muse, 2026-12-25:** the checked public instance was free, required no key or registration, had no view cap, allowed commercial use with attribution and offered no SLA. It serves vector tiles for MapLibre only.
 
-These numbers make Google technically accessible for an MVP, but high-volume POI/search usage can become a meaningful recurring cost.
+Decision: use for beta display, not as a guaranteed production dependency. Keep the tile URL/style configurable. If reliability or terms become unacceptable, disable the map gracefully or evaluate self-hosting.
 
-**TruckFood implication:** Google should not be the hidden foundation of every request. Cacheable TruckFood-owned data and a provider abstraction are economically important.
+Self-hosting is not automatically €0: compute, storage, bandwidth, updates, monitoring and maintenance must be costed.
 
-## 2. Mapbox
+### Nominatim
 
-Mapbox currently exposes free tiers and usage-based pricing.
+**VERIFIED — Muse, 2026-12-25:** public Nominatim is limited to at most one request per second for the whole application; autocomplete/heavy use is not allowed and access can be revoked.
 
-Examples from its public pricing:
+Decision: do not use the public endpoint as the app's production geocoder. Do not attempt to multiply the shared allowance by sending requests from individual clients. Search TruckFood's own approved location records instead.
 
-- Directions API: up to 100,000 monthly requests free; then $2 per 1,000 at the first paid tier.
-- Search Box requests: up to 25,000 monthly requests free under standard pricing; then $1.70 per 1,000 at the first paid tier.
-- Temporary Geocoding: up to 100,000 monthly requests free; then $0.75 per 1,000 at the first paid tier.
-- Permanent Geocoding is a different commercial/licensing case because results can be stored and reused; current public pricing starts at $5 per 1,000 requests for the first stated tier.
+### openrouteservice
 
-Mapbox documentation also makes clear that temporary and permanent geocoding have different data-use implications.
+**VERIFIED — Muse, 2026-12-25:** `driving-hgv` supports truck-related dimensions/weight/ADR parameters. The Standard free plan was reported at approximately 2,000 directions/day; exact quota must be confirmed in the account. No real-time traffic.
 
-**TruckFood implication:** Mapbox can be attractive for an initial application layer, but storage/reuse rights must be evaluated separately from request price.
+Decision: post-MVP candidate behind the provider adapter. Creating an account is an André-owned action and is not authorized by this document. Do not make route guidance a TruckFood MVP v1 promise.
 
-## 3. HERE
+## 3. What can create costs
 
-HERE is particularly relevant because its Routing API supports truck routing with vehicle characteristics and restrictions, including physical/legal restrictions, hazardous materials and time-dependent restrictions. It also supports toll information for truck routes.
+| Cost trigger | Why it may become payable | Required decision |
+|---|---|---|
+| Map tile volume / SLA / commercial support | Public OpenFreeMap has no SLA; a hosted commercial service or self-hosted infrastructure may be needed. | André approves provider, budget and terms before activation. |
+| Self-hosted maps / Photon / OSM extracts | Compute, storage, bandwidth, updates, backups and monitoring. | André approves infrastructure and recurring budget. |
+| Hosted geocoding | Per-request pricing, quotas or account requirements; storage rights may differ by plan. | André approves provider, plan, limits and data-use terms. |
+| Truck routing | Free quotas may be exceeded; paid tier or alternative infrastructure may be required. | André approves registration, provider, quota and any spend. |
+| Google Places / HERE / TomTom | Commercial API usage and/or contract requirements; potential storage restrictions. | Explicit provider and budget decision by André; not in zero-cost baseline. |
+| Supabase beyond Free limits | Database, storage, egress, compute, backups or team features may require upgrade. | Phase 3 capacity evidence followed by André's explicit upgrade decision. |
+| Data partnerships / commercial feeds | Licence, access, service or redistribution fees may apply. | Written terms and André's approval before ingestion/payment. |
+| Monitoring, email, SMS, analytics, app distribution and domain | Free allowances may be limited or unavailable; app-store and domain fees may apply. | Separate decision by André; none assumed in this phase. |
 
-For TruckFood, HERE should therefore be evaluated primarily as a **commercial truck-routing provider**, not simply as a generic map API.
+## 4. Zero-cost guardrails
 
-A precise production cost cannot be concluded from this discovery pass without choosing the relevant HERE commercial plan and expected transaction volume. That is an explicit next research item.
+1. No paid provider, paid plan, account upgrade or external contract without André's explicit approval.
+2. No hidden dependency on a paid Google Places/Maps request path.
+3. No public Nominatim production dependency.
+4. No routing promise in MVP v1; openrouteservice remains post-MVP and adapter-bound.
+5. Map display failure must not make curated location records unavailable.
+6. Store TruckFood-owned facts and provenance; do not assume external provider results may be cached or redistributed.
+7. Define usage budgets and a kill switch before enabling any quota-bound external API.
+8. Re-evaluate free-tier limits at Phase 3 and before beta; free tier is not an SLA.
 
-## 4. TomTom
+## 5. Phase 3 validation required for Supabase
 
-TomTom is another strong candidate for truck-aware routing and vehicle constraints. It should remain behind the routing-provider abstraction.
+Before choosing Supabase Free:
+- estimate active users, concurrent sessions and location/report write volume;
+- measure database/storage/egress needs using realistic seed and test data;
+- verify current Free plan quotas and suspension/availability behaviour;
+- test authentication, backups/export and recovery;
+- identify upgrade thresholds and prevent surprise billing;
+- document migration/exit path.
 
-As with HERE, the decision cannot be made from technical capability alone. We need current commercial pricing, quotas, caching/storage rights, geographic coverage and contractual terms for the intended TruckFood usage.
+Until then, Supabase Free is a candidate, not an approved guarantee of €0/month.
 
-## 5. OpenStreetMap
+## 6. Cost conclusion
 
-OSM is fundamentally different from commercial APIs. The OpenStreetMap data is available under the ODbL, with attribution and database-licensing obligations that depend on how data is used and combined.
+The proposed beta stack is **MapLibre + OpenFreeMap for map display, TruckFood-owned search and OSM/manual/community seed data**. This is the intended €0/month baseline based on Muse's 2026-12-25 findings, subject to public-service terms and operational availability.
 
-The important distinction is:
+Supabase Free remains pending Phase 3. openrouteservice is a post-MVP routing candidate, not an active dependency. Any move to paid APIs, hosting, commercial feeds, domains, publication or upgraded infrastructure requires André's explicit decision.
 
-**free access to data does not mean zero cost to operate.**
-
-TruckFood still needs infrastructure, data processing, updates, geocoding/routing services where needed, map tiles or a suitable hosted provider, monitoring and quality control.
-
-TruckFood must also avoid assuming that public OSM APIs/tiles are a free production backend for an application at arbitrary scale.
-
-## 6. Cost architecture recommendation
-
-For the first functional Portugal release, prefer:
-
-1. **TruckFood-owned database** for curated locations, confirmations, trust and product-specific facts.
-2. **OSM-compatible geographic foundation** where licensing and infrastructure are handled correctly.
-3. **One external routing provider** behind an adapter, initially evaluated for truck capability.
-4. **Geocoding/search only when needed**, not on every screen or every keystroke.
-5. **Provider-independent domain model**, so a provider can be replaced without rewriting the product.
-6. **Usage telemetry and cost budgets from day one.**
-
-## 7. Example cost thinking
-
-Suppose an MVP eventually generated 100,000 route requests/month:
-
-- Google Routes Essentials list pricing would put the first paid tier at roughly $450/month after its 10,000 free events, before considering other SKUs.
-- Mapbox Directions would still be around $0 at 100,000 requests under the stated free tier.
-
-This is only a simple list-price comparison. It does **not** mean Mapbox is automatically better for TruckFood, because truck-specific routing capability, data coverage and licensing are more important than generic request price.
-
-## 8. Cost conclusion
-
-The cheapest API is not necessarily the cheapest TruckFood architecture.
-
-The real cost equation is:
-
-`API price + map/hosting + data storage + update/refresh + licensing + engineering + monitoring + quality assurance + fallback strategy`
-
-TruckFood should therefore optimize for **controlled provider dependence**, not simply minimum price per request.
-
-## External research references
-
-- Google Maps Platform current pricing page (updated 2026-09-10).
-- Mapbox current pricing page.
-- Mapbox Geocoding documentation.
-- Mapbox Directions documentation.
-- Existing TruckFood provider research for HERE/TomTom truck-routing capabilities and OSM licensing.
+A public free endpoint can have a €0 invoice and still carry material availability, quota, licensing and continuity risk. Cost control must not be confused with production-grade guarantees.
